@@ -1,0 +1,20 @@
+{
+  "model_name": "LGBMClassifier",
+  "optimal_threshold": 0.2,
+  "high_confidence_threshold": 0.5,
+  "num_features": 49,
+  "features_path": "models/final_features.json",
+  "preprocessor_path": "models/preprocessor.joblib",
+  "test_metrics": {
+    "Model": "LightGBM (Final Test)",
+    "Threshold": 0.2,
+    "Recall": 0.9998,
+    "Precision": 0.9947,
+    "F1-Score": 0.9973,
+    "PR-AUC": 0.9999,
+    "FPR (%)": 0.1075,
+    "FP Count": 338,
+    "FN Count": 13,
+    "Infer Time (s)": 1.0
+  }
+}

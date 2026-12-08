@@ -1,0 +1,17 @@
+# Virtual environment & Python cache
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Large datasets and processed splits (exceeds GitHub 100 MB limit)
+data/raw/
+data/processed/
+*.csv
+*.parquet
+*.npy
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
