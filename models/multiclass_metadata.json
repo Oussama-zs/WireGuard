@@ -1,0 +1,24 @@
+{
+    "stage": "Stage 2 - Multi-Class Attack Family Classifier",
+    "model_type": "LGBMClassifier",
+    "num_classes": 7,
+    "class_mapping": {
+        "0": "Bot",
+        "1": "BruteForce",
+        "2": "DDoS",
+        "3": "DoS",
+        "4": "Infiltration/Heartbleed",
+        "5": "PortScan",
+        "6": "Web Attack"
+    },
+    "best_iteration": 111,
+    "feature_count": 49,
+    "test_metrics": {
+        "accuracy": 0.9998,
+        "weighted_f1": 0.9998,
+        "macro_f1": 0.975,
+        "total_errors": 15,
+        "test_flows": 63882
+    },
+    "model_size_mb": 2.26
+}
