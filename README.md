@@ -1,6 +1,6 @@
-# Two-Stage Explainable ML Intrusion Detection System (ML-IDS / SIEM)
+# WireGuard ML-IDS — Two-Stage Network Intrusion Classification Pipeline
 
-An end-to-end, leakage-free **two-stage Machine Learning Intrusion Detection System** built on the **CICIDS2017** dataset (**2,830,743 bidirectional network flows**). Rather than relying on a single monolithic classifier, this pipeline pairs a high-speed **Stage 1 Binary Perimeter Filter** wrapped in a **3-way operational SIEM router** with a **Stage 2 7-Family Multi-Class Attack Classifier** and **TreeSHAP explainability**—all serialized into **4.29 MB** of compact production artifacts.
+An end-to-end, leakage-free **two-stage Machine Learning Intrusion Detection & Attack Classification pipeline** built on the **CICIDS2017** dataset (**2,830,743 bidirectional network flows**). Rather than relying on a single monolithic classifier, this pipeline pairs a high-speed **Stage 1 Binary Perimeter Classifier** wrapped in a **3-way triage router** (`BENIGN` / `SUSPICIOUS` / `ATTACK`) with a **Stage 2 7-Family Multi-Class Attack Classifier**—all serialized into **4.29 MB** of compact production artifacts.
 
 ---
 
@@ -18,10 +18,10 @@ Incoming Network Flows (49 selected features)
                             ▼
 ┌───────────────────────────────────────────────────────────┐
 │  Stage 1: Binary LightGBM Perimeter Filter (2.03 MB)      │
-│  3-Way Operational SIEM Router (route_siem_flows)         │
+│  3-Way Triage Router (route_siem_flows)                   │
 │   • p < 0.20         → BENIGN     (83.03% cleared)        │
-│   • 0.20 ≤ p < 0.50  → SUSPICIOUS (Watchlist + Stage 2)   │
-│   • p ≥ 0.50         → ATTACK     (Tier-1 Alert + Stage 2)│
+│   • 0.20 ≤ p < 0.50  → SUSPICIOUS (Borderline → Stage 2)  │
+│   • p ≥ 0.50         → ATTACK     (High-Conf  → Stage 2)  │
 └───────────────────────────┬───────────────────────────────┘
                             │  Only escalated flows (16.97%)
                             ▼
@@ -32,7 +32,7 @@ Incoming Network Flows (49 selected features)
 └───────────────────────────┬───────────────────────────────┘
                             │
                             ▼
-        Structured SIEM Alert + TreeSHAP Explanation
+     Final Output: Stage1_Decision + Stage2_Family + Confidence
 ```
 
 ---
@@ -41,22 +41,22 @@ Incoming Network Flows (49 selected features)
 
 - **Zero-Duration Audit (Why `df.dropna()` Fails):** Auditing the `2,867` zero-duration flows revealed that `Flow Bytes/s == NaN` (`0/0` empty TCP control bursts) is **69.88% `DoS Hulk`** (~8.6x above its 8.16% base rate). Instead of dropping those rows, the pipeline preserves the signal via an engineered `is_zero_duration_flow` indicator before unifying `±Inf → NaN` and imputing with training-set medians.
 - **Strict Zero-Leakage Wall:** Removed `308,381` exact duplicates prior to two-stage stratified 70/15/15 splitting (`2,522,362` unique flows, verified zero index overlap). Correlation pruning, variance filtering, median imputation, and `RobustScaler` are fit exclusively on `X_train`.
-- **Target-Aware Correlation Pruning (`|r| > 0.95`):** Replaced the textbook upper-triangle one-liner (which suffers from CSV column-order bias and cascading over-dropping on feature chains) with a train-only `y_train` tie-breaker. This kept **49 features**, rescuing three of LightGBM's eventual top 10 global TreeSHAP drivers (`Bwd Packet Length Std`, `Bwd Packet Length Mean`, `Packet Length Std`).
-- **Operational 3-Way SIEM Routing:** Splits predictions into `ATTACK` ($p \ge 0.50$), `SUSPICIOUS` ($0.20 \le p < 0.50$), and `BENIGN` ($p < 0.20$), holding Tier-1 FPR below 0.10% while catching borderline intrusions in a compact watchlist.
-- **Shared Single-Pass Transform for Stage 2:** Stage 2 trains strictly on attack flows (`425,878` rows consolidated into 7 SOC attack families) and reuses Stage 1's fitted `preprocessor.joblib` and `final_features.json` without refitting.
+- **Target-Aware Correlation Pruning (`|r| > 0.95`):** Replaced the textbook upper-triangle one-liner (which suffers from CSV column-order bias and cascading over-dropping on feature chains) with a train-only `y_train` tie-breaker. This kept **49 features**, making 7 direct swaps for stronger predictors and rescuing the packet-length mean/spread cluster (`Bwd Packet Length Mean`, `Bwd Packet Length Std`, `Packet Length Std`).
+- **3-Way Classification Routing:** Categorizes Stage 1 probabilities into `ATTACK` ($p \ge 0.50$), `SUSPICIOUS` ($0.20 \le p < 0.50$), and `BENIGN` ($p < 0.20$), keeping high-confidence FPR below 0.10% while isolating borderline intrusions instead of forcing a single 0.50 cutoff.
+- **Shared Single-Pass Transform for Stage 2:** Stage 2 trains strictly on attack flows (`425,878` rows consolidated into 7 attack families) and reuses Stage 1's fitted `preprocessor.joblib` and `final_features.json` without refitting.
 
 ---
 
 ## Benchmark Results (Unseen Test Sets)
 
-### Stage 1 — Binary Perimeter Filter (`X_test`: 378,355 flows)
+### Stage 1 — Binary Perimeter Classifier (`X_test`: 378,355 flows)
 
 | Metric | Value | Notes |
 | :--- | ---: | :--- |
 | **Recall (Perimeter Gate, $p \ge 0.20$)** | **99.98%** | Only 13 missed attacks out of 63,882 |
 | **Precision** | **99.47%** | 338 total perimeter false positives |
 | **F1-Score / PR-AUC** | **0.9973 / 0.9999** | Benchmarked against Logistic Regression, Random Forest, XGBoost |
-| **Perimeter FPR ($p \ge 0.20$)** | **0.1075%** | Tier-1 `ATTACK` ($p \ge 0.50$) FPR: **0.0998%** (314 FP) |
+| **Perimeter FPR ($p \ge 0.20$)** | **0.1075%** | High-confidence `ATTACK` ($p \ge 0.50$) FPR: **0.0998%** (314 FP) |
 | **Traffic Cleared Before Stage 2** | **83.03%** | 314,148 benign flows bypass Stage 2; 32 flows routed to `SUSPICIOUS` (8 attacks saved) |
 | **Throughput / Artifact Size** | **~378k flows/sec** | `1.000s` CPU batch inference · `2.03 MB` (`lgbm_ids_model.joblib`) |
 
@@ -84,17 +84,17 @@ Incoming Network Flows (49 selected features)
 ```text
 ml-ids-siem/
 ├── models/
-│   ├── preprocessor.joblib            # Fitted Stage 1/2 shared preprocessing pipeline
-│   ├── final_features.json            # Exact ordered list of 49 surviving features
-│   ├── lgbm_ids_model.joblib          # Stage 1 binary LightGBM classifier (2.03 MB)
-│   ├── model_metadata.json            # Stage 1 thresholds (0.20 / 0.50) & test metrics
-│   ├── lgbm_multiclass_model.joblib   # Stage 2 7-family LightGBM classifier (2.26 MB)
-│   └── multiclass_metadata.json       # Stage 2 class mapping & test metrics
+│   ├── preprocessor.joblib                 # Fitted Stage 1/2 shared preprocessing pipeline
+│   ├── final_features.json                 # Exact ordered list of 49 surviving features
+│   ├── lgbm_ids_model.joblib               # Stage 1 binary LightGBM classifier (2.03 MB)
+│   ├── model_metadata.json                 # Stage 1 thresholds (0.20 / 0.50) & test metrics
+│   ├── lgbm_multiclass_model.joblib        # Stage 2 7-family LightGBM classifier (2.26 MB)
+│   └── multiclass_metadata.json            # Stage 2 class mapping & test metrics
 ├── notebooks/
 │   ├── 01_eda_and_audit.ipynb              # Integrity audit, zero-duration label analysis, EDA plots
 │   ├── 02_preprocessing.ipynb              # Pre-split structural hygiene → clean_audit.parquet
 │   ├── 03_preprocessing_pipeline.ipynb     # Stratified 70/15/15 split, target-aware pruning, pipeline
-│   ├── 04_model_training.ipynb             # 4-model benchmark, threshold sweep, 3-way SIEM router
+│   ├── 04_model_training.ipynb             # 4-model benchmark, threshold sweep, 3-way triage router
 │   └── 05_multiclass_classification.ipynb  # Stage 2 7-family LightGBM, confusion matrix & cold-reload test
 ├── requirements.txt                        # Pinned Python dependencies
 └── .gitignore
@@ -135,7 +135,6 @@ All six production artifacts in `models/` are self-contained and ready for infer
 ```python
 import json
 import joblib
-import numpy as np
 
 preprocessor = joblib.load("models/preprocessor.joblib")
 stage1_model = joblib.load("models/lgbm_ids_model.joblib")
@@ -151,10 +150,10 @@ with open("models/multiclass_metadata.json") as f:
 
 ---
 
-## Caveats & Roadmap
+## Caveats & Future Work
 
-- **Benchmark Scope:** CICIDS2017 is a controlled lab capture; real enterprise networks exhibit continuous covariate drift, evolving encryption, and novel tooling. Offline metrics validate a leak-free architecture rather than zero-maintenance production immunity.
+- **Benchmark Scope:** CICIDS2017 is a controlled lab capture; real enterprise networks exhibit continuous covariate drift, evolving encryption, and novel tooling. Offline metrics validate a leak-free classification pipeline rather than zero-maintenance production immunity.
 - **Next Steps:**
-  1. Wrap the two-stage inference pipeline into a containerized **FastAPI microservice** exposing batch and single-flow JSON endpoints.
-  2. Stream structured SIEM alerts (`Stage1_Decision`, `Stage2_Family`, confidence scores, and top-3 SHAP attributions) to **Wazuh / Elasticsearch / Splunk** webhooks.
+  1. Wrap `run_siem_pipeline` into a containerized **FastAPI microservice** exposing batch and single-flow JSON endpoints.
+  2. Connect classification outputs (`Stage1_Decision`, `Stage2_Family`, confidence scores) to a downstream SIEM/alerting pipeline (**Wazuh / Elasticsearch / Splunk**).
   3. Benchmark frozen artifacts on **CSE-CIC-IDS2018** and live **Zeek / CICFlowMeter** telemetry to quantify feature drift.
