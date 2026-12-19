@@ -11,7 +11,21 @@ data/processed/
 *.parquet
 *.npy
 
-# OS & IDE files
+# Local articles, PDFs & generated figures (for Medium / personal drafts)
+reports/
+
+# LaTeX build artifacts
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+
+# OS, IDE & local secrets
 .DS_Store
 Thumbs.db
 .vscode/
+.idea/
+.env
